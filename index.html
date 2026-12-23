@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<!-- 5.25.15: Stats expense-by-account breakdown with credit-card totals and drilldown -->
+<!-- 5.25.16: Editable CIBC mutual fund holdings -->
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
 <!-- Cash Balance Save Fix 5.20.10: based on CIBC NAV Daily Chart -->
@@ -1422,6 +1422,19 @@ body.manualDetailOpen{padding-bottom:0!important}
 .cibcFundNavStatus{margin-top:7px;font-size:12px;font-weight:700;color:var(--muted)}
 .cibcFundNavStatus.live{color:var(--teal)}
 .cibcHoldingPriceDate{margin-top:4px;font-size:10px;font-weight:700;color:var(--muted)}
+.cibcEditBtn{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--text);font-size:14px;font-weight:800;padding:10px 16px;min-height:44px}
+#cibcEditModal .sheet{max-height:92dvh}
+#cibcEditModal .sheetHead{margin-bottom:4px}
+#cibcEditModal .note{margin:0 0 12px;font-size:13px;color:#62666a}
+.cibcEditRow{border:0;border-top:1px solid var(--line);min-width:0;margin:0;padding:12px 0}
+.cibcEditRow legend{float:left;width:100%;font-size:13px;line-height:1.4;padding:0}
+.cibcEditRow strong{font-size:15px;margin-right:6px}
+.cibcEditRow .field{clear:both;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0;padding-top:8px}
+#cibcEditModal label{min-width:0;margin:0;font-size:12px;color:#595c60}
+#cibcEditModal input{min-width:0;max-width:100%;color:var(--text);padding:11px;margin-top:5px;font-variant-numeric:tabular-nums}
+#cibcEditModal input[aria-invalid="true"]{border-color:var(--red)}
+#cibcEditError{font-size:13px;color:#b22836;line-height:1.4}
+#cibcEditError:not(:empty){margin:8px 0}
 
 
 /* v5.12.1 Unified account information */
@@ -3244,6 +3257,7 @@ body.wsReturnOpen nav.bottom{display:none!important}
 /* Show Sell Trade in the same red treatment on Investment and Holding. */
 .detailActions #detailSellTradeBtn{border-color:#e4c9c9!important;background:#fffafa!important;color:#b83243!important}
 .holdingTradeActions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}
+.holdingTradeActions[hidden],#editCibcHoldings[hidden]{display:none}
 .holdingTradeActions .holdingsAddLotBtn{margin:0;min-width:0}
 .holdingTradeActions .sellActionBtn{border-color:#e4c9c9;background:#fffafa;color:#b83243}
 #sellModal{align-items:flex-end;background:rgba(0,0,0,.30)}
@@ -3408,7 +3422,8 @@ body.wsReturnOpen nav.bottom{display:none!important}
 
     <div class="section">
       <div class="sectionHead"><h2>Holdings</h2><div class="small" id="holdingCount">0 holdings</div></div>
-      <div class="holdingTradeActions">
+      <button class="holdingsAddLotBtn" id="editCibcHoldings" type="button" hidden>Edit Holdings</button>
+      <div class="holdingTradeActions" id="brokerTradeActions">
         <button class="holdingsAddLotBtn" id="holdingsAddLotBtn" type="button">
           <span class="holdingsAddLotPlus">＋</span><span>Add Lot</span>
         </button>
@@ -3724,7 +3739,7 @@ body.wsReturnOpen nav.bottom{display:none!important}
     </div>
 
     <div class="cibcFundSection">
-      <div class="cibcFundSectionHead"><h2>Holdings</h2><div class="small">3 funds</div></div>
+      <div class="cibcFundSectionHead"><h2>Holdings</h2><button class="cibcEditBtn" id="editCibcDetail" type="button">Edit Holdings</button></div>
       <div id="cibcFundHoldings"></div>
     </div>
   </section>
@@ -4052,7 +4067,7 @@ body.wsReturnOpen nav.bottom{display:none!important}
       <button class="ghostBtn" id="refreshData">Refresh Now</button>
     </div>
     <div class="settingsNote" id="fxStatus">USD/CAD: demo 1.3900</div>
-    <div class="settingsNote" id="uiBuildVersion">UI version 5.25.15 · Sell Trades + Unified Dividends</div>
+    <div class="settingsNote" id="uiBuildVersion">UI version 5.25.16 · CIBC Holdings</div>
   </div>
 </div>
 
@@ -4173,6 +4188,20 @@ body.wsReturnOpen nav.bottom{display:none!important}
     <div class="categoryDetailBars" id="categoryDetailBars"></div>
     <div class="categoryDetailTransactions" id="categoryDetailTransactions"></div>
   </div>
+</div>
+
+<div class="modal" id="cibcEditModal" role="dialog" aria-modal="true" aria-labelledby="cibcEditTitle">
+  <form class="sheet" id="cibcEditForm" autocomplete="off" novalidate>
+    <div class="sheetHead">
+      <h2 id="cibcEditTitle">Edit CIBC holdings</h2>
+      <button class="close" type="button" id="closeCibcEdit" aria-label="Cancel">×</button>
+    </div>
+    <p class="note">Enter the total units and total book value for each fund on your CIBC statement. Market value updates automatically from NAV.</p>
+    <div class="field"><label for="cibcEditDate">Effective date for changed holdings</label><input id="cibcEditDate" type="date" required/></div>
+    <div id="cibcEditRows"></div>
+    <div id="cibcEditError" role="alert"></div>
+    <button class="primary" type="submit">Save Holdings</button>
+  </form>
 </div>
 
 <div class="modal" id="manualAccountModal">
@@ -4413,6 +4442,10 @@ var cibcFundBook=document.getElementById("cibcFundBook");
 var cibcFundGainCard=document.getElementById("cibcFundGainCard");
 var cibcFundNavStatus=document.getElementById("cibcFundNavStatus");
 var cibcFundHoldings=document.getElementById("cibcFundHoldings");
+const cibcEditModal=document.getElementById("cibcEditModal");
+const cibcEditForm=document.getElementById("cibcEditForm");
+const cibcEditDate=document.getElementById("cibcEditDate");
+const cibcEditError=document.getElementById("cibcEditError");
 var manualAccountDetailView=document.getElementById("manualAccountDetailView");
 var manualDetailBackBtn=document.getElementById("manualDetailBackBtn");
 var manualDetailDeleteBtn=document.getElementById("manualDetailDeleteBtn");
@@ -5005,7 +5038,15 @@ function intradaySharesWithSales(ticker,date,accountId,time,tradeDay){
 }
 function cifNavRows(range){
   const dates=[...new Set(CIBC_MUTUAL_FUNDS.flatMap(f=>(cibcNavHistory[f.ticker]||[]).map(r=>r.date)))].sort();
-  const rows=dates.map(date=>{let value=0;for(const f of CIBC_MUTUAL_FUNDS){const row=(cibcNavHistory[f.ticker]||[]).find(r=>r.date===date);if(!row||!(row.price>0))return null;value+=row.price*f.units;}return {date,time:chartDayTime(date),value};}).filter(Boolean);
+  const rows=dates.map(date=>{
+    let value=0;
+    for(const f of CIBC_MUTUAL_FUNDS){
+      const row=(cibcNavHistory[f.ticker]||[]).find(r=>r.date===date);
+      if(!row||!(row.price>0))return null;
+      value+=row.price*cibcUnitsOn(f,date);
+    }
+    return {date,time:chartDayTime(date),value};
+  }).filter(Boolean);
   return range==="1D"?rows.slice(-1):chartRangeRows(rows,range);
 }
 function historyQuoteKey(t,range,interval){return `${t}|${range}|${interval}`}
@@ -5292,7 +5333,7 @@ async function loadPortfolioHistory(label,{quiet=false}={}){
         if(px.estimated){approximatedTickers.add(ticker);estimatedPoint=true;}
         value+=shares*px.value*(market(ticker).currency==="USD"?(fxAt?.value||fx):1);
       }
-      if(includesFunds){for(const f of CIBC_MUTUAL_FUNDS){const nav=(cibcNavHistory[f.ticker]||[]).filter(p=>p.date<=date).at(-1);if(!nav){missing=true;break;}value+=Number(nav.price)*Number(f.units);}}
+      if(includesFunds){for(const f of CIBC_MUTUAL_FUNDS){const nav=(cibcNavHistory[f.ticker]||[]).filter(p=>p.date<=date).at(-1);if(!nav){missing=true;break;}value+=Number(nav.price)*cibcUnitsOn(f,date);}}
       // After a full sale, keep charting the account's recorded cash balance.
       // Before its first purchase, no holdings history has been established.
       if(missing||(!hasPosition&&!includesFunds&&firstPurchaseDate&&date<firstPurchaseDate))continue;
@@ -5319,7 +5360,11 @@ async function loadPortfolioHistory(label,{quiet=false}={}){
           if(shares>0&&!(px>0)){valid=false;break;}
           value+=shares*px*(market(ticker).currency==="USD"?fx:1);
         }
-        if(includesFunds)value+=cibcMutualFundSummary().marketValue;
+        if(includesFunds)for(const f of CIBC_MUTUAL_FUNDS){
+          const nav=(cibcNavHistory[f.ticker]||[]).filter(p=>p.date<=date).at(-1);
+          if(!nav){valid=false;break;}
+          value+=Number(nav.price)*cibcUnitsOn(f,date);
+        }
         if(valid&&(grain!=="intraday"||date===series.at(-1).date)){
           const time=grain==="daily"?chartDayTime(date):latest;
           if(time>=series.at(-1).time){const row={time,date,value,source:"Latest quote"};if(time===series.at(-1).time)series[series.length-1]=row;else series.push(row);}
@@ -5399,7 +5444,8 @@ const CLOUD_EDIT_BASE_KEY="portfolioCloudEditBaseV521";
 const CLOUD_OPTIONAL_KEYS=new Set(["cibcMutualFundNavHistoryV1",INVESTMENT_CASH_HISTORY_KEY,INVESTMENT_OBSERVATIONS_KEY]);
 const CLOUD_SCALARS=["portfolioAccountCashCAD","portfolioNetDepositsCAD","questradeAccountCashCAD","questradeNetDepositsCAD","questradeCashAccountCashCAD","questradeCashAccountNetDepositsCAD"];
 const SELL_TRADES_STORAGE_KEY="portfolioSellTradesV525";
-const CLOUD_FINANCIAL_KEYS=["incomeTrackerLots",SELL_TRADES_STORAGE_KEY,"netWorthManualAccountsV58","personalLedgerTransactionsV513",...CLOUD_SCALARS];
+const CIBC_HOLDINGS_KEY="cibcMutualFundHoldingsV1";
+const CLOUD_FINANCIAL_KEYS=["incomeTrackerLots",SELL_TRADES_STORAGE_KEY,CIBC_HOLDINGS_KEY,"netWorthManualAccountsV58","personalLedgerTransactionsV513",...CLOUD_SCALARS];
 function rememberCloudEditBase(key){
   const bases=readLocalJSON(CLOUD_EDIT_BASE_KEY,{});
   if(!Object.prototype.hasOwnProperty.call(bases,key)){bases[key]=localStorage.getItem(key);writeLocalJSON(CLOUD_EDIT_BASE_KEY,bases);}
@@ -5429,6 +5475,8 @@ function mergeCloudStorage(base,local,remote,{reviewScalars=false}={}){
     if(key==="cibcMutualFundNavV512"){
       const a=readJSONValue(l,null),b=readJSONValue(r,null);out[key]=!b||Number(a?.fetchedAt)>Number(b?.fetchedAt)?l:r;continue;
     }
+    // Older clients omit this key. A closed position is an explicit zero, never a deletion.
+    if(key===CIBC_HOLDINGS_KEY&&r===null&&l!==null){out[key]=l;continue;}
     const knowsOld=hasBase||Object.prototype.hasOwnProperty.call(pending,key);
     const old=hasBase?(base.storage[key]??null):pending[key];
     if(knowsOld){
@@ -5457,6 +5505,7 @@ function hydrateCloudData(storage){
     lots=readJSONValue(storage.incomeTrackerLots,lots);
     sellTrades=loadSellTradesSafe();
     manualAccounts=loadManualAccounts();ledgerTransactions=loadLedgerTransactions();netWorthHistory=loadNetWorthHistory();
+    loadCibcHoldings();
     cibcNavHistory=readJSONValue(storage[CIBC_NAV_HISTORY_KEY],cibcNavHistory);loadCibcFundNavCache();
   }catch(e){for(const key of CLOUD_SYNC_KEYS){try{if(prior[key]===null)localStorage.removeItem(key);else localStorage.setItem(key,prior[key]);}catch(_){}}throw e;}
   finally{cloudRestoreInProgress=false;}
@@ -5483,7 +5532,7 @@ async function cloudPushState(force=false,reason="manual"){
     catch(e){
       if(e.status!==409)throw e;
       const remote=await cloudRequest("/api/cloud/state");
-      if(cloudLocalEditSerial!==uploadedSerial||investmentSettingsDirty)throw Object.assign(new Error("New local edits are waiting; retry sync after finishing the edit."),{status:409});
+      if(cloudLocalEditSerial!==uploadedSerial||investmentSettingsDirty||cibcEditModal.classList.contains("show"))throw Object.assign(new Error("New local edits are waiting; retry sync after finishing the edit."),{status:409});
       const base=readLocalJSON(CLOUD_BASELINE_KEY,null);
       let merged=mergeCloudStorage(base,payload.storage,remote.payload?.storage||{});
       if(merged.conflicts.length&&reason==="manual"&&merged.conflicts.every(k=>CLOUD_SCALARS.includes(k))){
@@ -5494,7 +5543,7 @@ async function cloudPushState(force=false,reason="manual"){
       hydrateCloudData(merged.storage);payload=cloudBuildPayload();body={payload,deviceId:cloudDeviceId(),baseRevision:Number(remote.revision),force:false};
       // One compare-and-swap retry only. Never a blind force overwrite.
       data=await cloudRequest("/api/cloud/state",{method:"PUT",body:JSON.stringify(body)});
-      if(!chartIsScrubbing()){renderHome();renderNetWorth();}
+      paintAfterQuotes();
     }
     uploadSucceeded=true;
     localStorage.setItem(CLOUD_SYNC_REVISION_KEY,String(data.revision||0));
@@ -5533,7 +5582,7 @@ const CLOUD_SYNC_KEYS=[
   "netWorthManualAccountsV58","netWorthHistoryV58","personalLedgerTransactionsV513",
   "miao2026HistoryImportedV514","multiAccountMigrationV58","questradeHistoryStartV584",
   "questradeCurrentHoldingsSeedV581","cibcMutualFundMigrationV511","cibcManualAccountBackupV511",
-  "cibcMutualFundNavV512","portfolioDataResetVersion",
+  CIBC_HOLDINGS_KEY,"cibcMutualFundNavV512","portfolioDataResetVersion",
   "cibcMutualFundNavHistoryV1",INVESTMENT_CASH_HISTORY_KEY,INVESTMENT_OBSERVATIONS_KEY
 ];
 let cloudSyncTimer=null;
@@ -5614,7 +5663,7 @@ function cloudBuildPayload(){
   for(const key of CLOUD_SYNC_KEYS){
     try{const value=localStorage.getItem(key);if(value!==null)storage[key]=value}catch(e){}
   }
-  return {schemaVersion:2,appVersion:"5.25.15",exportedAt:new Date().toISOString(),storage,cloudModel:cloudBuildModel()};
+  return {schemaVersion:2,appVersion:"5.25.16",exportedAt:new Date().toISOString(),storage,cloudModel:cloudBuildModel()};
 }
 async function cloudRequest(path,options={}){
   const token=cloudSyncToken();
@@ -5662,19 +5711,19 @@ function cloudApplyPayload(payload){
     const exactReplace=Number(payload.schemaVersion||0)>=2;
     for(const key of CLOUD_SYNC_KEYS){
       if(Object.prototype.hasOwnProperty.call(payload.storage,key))localStorage.setItem(key,String(payload.storage[key]));
-      else if(exactReplace&&!CLOUD_OPTIONAL_KEYS.has(key))localStorage.removeItem(key);
+      else if(exactReplace&&!CLOUD_OPTIONAL_KEYS.has(key)&&key!==CIBC_HOLDINGS_KEY)localStorage.removeItem(key);
     }
   }finally{cloudRestoreInProgress=false}
 }
 async function cloudPullLatest({confirmFirst=false,reason="manual"}={}){
   if(PORTFOLIO_BACKUP_ONLY_MODE && !confirmFirst)return null;
   if(cloudPullInFlight)return null;
-  if(!confirmFirst && (chartIsScrubbing() || settingsModal?.classList.contains("show") || cloudDirty() || cloudSyncInFlight))return null;
+  if(!confirmFirst && (chartIsScrubbing() || settingsModal?.classList.contains("show") || cibcEditModal.classList.contains("show") || cloudDirty() || cloudSyncInFlight))return null;
   cloudPullInFlight=true;
   try{
     const data=await cloudRequest("/api/cloud/state");
     if(!data?.payload)throw new Error("No cloud data exists yet");
-    if(!confirmFirst && (chartIsScrubbing() || settingsModal?.classList.contains("show") || cloudDirty() || cloudSyncInFlight))return null;
+    if(!confirmFirst && (chartIsScrubbing() || settingsModal?.classList.contains("show") || cibcEditModal.classList.contains("show") || cloudDirty() || cloudSyncInFlight))return null;
     // Read-only preflight. The phone has already recovered its authoritative 61 lots / 552 transactions.
     const remoteStorage=data.payload?.storage;
     if(!remoteStorage || typeof remoteStorage!=="object")throw new Error("Cloud data has no storage; nothing changed.");
@@ -5734,6 +5783,7 @@ async function cloudBootstrap(){
   if(!cloudSyncEnabled() || !cloudSyncToken()){cloudBootstrapFinished=true;return}
   try{await cloudReconcile("startup")}catch(e){}
   cloudBootstrapFinished=true;
+  if(cloudPendingBeforeBootstrap&&cloudDirty())cloudScheduleSync();
   cloudPendingBeforeBootstrap=false;
 }
 
@@ -5750,11 +5800,42 @@ const INVESTMENT_ACCOUNTS=[
   {id:"cibc_mutual_fund",name:"CIBC Mutual Fund",short:"CIBC Mutual Fund",icon:"C",kind:"mutual_fund"}
 ];
 const CIBC_MUTUAL_FUND_CACHE_KEY="cibcMutualFundNavV512";
-const CIBC_MUTUAL_FUNDS=[
+const CIBC_INITIAL_FUNDS=[
   {ticker:"ATL486",name:"CIBC Dividend Growth Fund, Class A",units:197.745,bookValue:9737.31,marketValue:11299.90,displayPrice:57.14,priceDate:"2026-10-09",priceSource:"CIBC statement"},
   {ticker:"ATL496",name:"CIBC Technology Innovation Fund, Class A",units:84.413,bookValue:5194.48,marketValue:9487.66,displayPrice:112.40,priceDate:"2026-10-09",priceSource:"CIBC statement"},
   {ticker:"ATL525",name:"CIBC U.S. Equity Fund, Class A",units:201.869,bookValue:5194.48,marketValue:8362.74,displayPrice:41.43,priceDate:"2026-10-09",priceSource:"CIBC statement"}
 ];
+const CIBC_MUTUAL_FUNDS=CIBC_INITIAL_FUNDS.map(f=>({...f}));
+// Store dated statement totals separately from the automatically refreshed NAV cache.
+let cibcHoldings={},cibcHoldingsRaw=null;
+function cibcUnitsOn(f,date){
+  const history=cibcHoldings[f.ticker];
+  if(!history?.length)return f.units;
+  return history.findLast(row=>row.date<=date)?.units??CIBC_INITIAL_FUNDS.find(seed=>seed.ticker===f.ticker).units;
+}
+function applyCibcHoldings(holdings,raw){
+  cibcHoldings=holdings;
+  cibcHoldingsRaw=raw;
+  for(const f of CIBC_MUTUAL_FUNDS){
+    const row=holdings[f.ticker]?.at(-1)??CIBC_INITIAL_FUNDS.find(seed=>seed.ticker===f.ticker);
+    if(row.units!==f.units)f.marketValue=Number((f.displayPrice*row.units).toFixed(2));
+    f.units=row.units;
+    f.bookValue=row.bookValue;
+  }
+}
+function loadCibcHoldings(){
+  const raw=localStorage.getItem(CIBC_HOLDINGS_KEY);
+  const holdings=raw===null?{}:JSON.parse(raw);
+  if(!holdings||typeof holdings!=="object"||Array.isArray(holdings))throw new Error("Invalid CIBC holdings");
+  for(const [ticker,rows] of Object.entries(holdings)){
+    if(!isCibcFundTicker(ticker)||!Array.isArray(rows)||!rows.every((r,i)=>
+      r&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&(!i||r.date>rows[i-1].date)&&
+      Number.isFinite(r.units)&&r.units>=0&&Number.isFinite(r.bookValue)&&r.bookValue>=0&&
+      (r.units>0||r.bookValue===0)))throw new Error("Invalid CIBC holding history");
+  }
+  applyCibcHoldings(holdings,raw);
+}
+try{loadCibcHoldings()}catch(e){console.warn("Could not load CIBC holdings",e)}
 let cibcFundNavFetchedAt=0;
 let cibcNavRefreshFailed=false;
 // Persist only observed, dated NAVs. No interpolation or fictitious historical prices.
@@ -6837,7 +6918,10 @@ function renderHome(){
   annualIncome.textContent=fmt0(summary.annual);
   monthlyIncome.textContent=fmt0(summary.annual/12);
   incomeProgress.style.width=Math.min(100,summary.annual?ytd/summary.annual*100:0)+"%";
-  holdingCount.textContent=selectedPortfolioAccount==="cibc_mutual_fund"
+  const isCibc=selectedPortfolioAccount==="cibc_mutual_fund";
+  document.getElementById("brokerTradeActions").hidden=isCibc;
+  document.getElementById("editCibcHoldings").hidden=!isCibc;
+  holdingCount.textContent=isCibc
     ? ps.length+" fund"+(ps.length===1?"":"s")
     : ps.length+" holding"+(ps.length===1?"":"s");
   if(holdingsSellTradeBtn){
@@ -6856,7 +6940,7 @@ function renderHome(){
           <div class="title">${returnHtmlSafe(p.title)}</div>
         </div>
       </div>
-      <div class="num">${p.shares.toLocaleString()}</div>
+      <div class="num">${p.isCibcMutualFund?p.shares.toLocaleString(undefined,{maximumFractionDigits:6}):p.shares.toLocaleString()}</div>
       <div class="num">${fmtNativePrice(p.price,p.currency,{compact:true})}</div>
       <div class="num today ${p.today>=0?"pos":"neg"}">${p.today>=0?"+":"-"}${fmt(Math.abs(p.today))}<span class="pct">${pct(p.todayPct)}</span></div>
     </div>`).join(""):`<div class="emptyHolding">No holdings in ${accountName(selectedPortfolioAccount)}. Tap “Add Lot” to add one.</div>`;
@@ -7006,7 +7090,7 @@ function appDismissModal(){
   if(id==="settingsModal")return closeSettingsFn()!==false;
   const handlers={addModal:closeModalFn,sellModal:closeSellModalFn,transactionModal:closeTransactionModalFn,
     categoryDetailModal:closeCategoryDetailFn,manualAccountModal:closeManualAccountModal,
-    manualUpdateModal:closeManualUpdateModalFn};
+    manualUpdateModal:closeManualUpdateModalFn,cibcEditModal:closeCibcEdit};
   if(typeof handlers[id]==="function"){handlers[id]();return true}
   return false;
 }
@@ -8602,6 +8686,90 @@ function cibcNavBusinessDaysSince(date){
   }
   return days;
 }
+let cibcEditOpener=null;
+function openCibcEdit(event){
+  cibcEditOpener=event.currentTarget;
+  cibcEditDate.value=cibcEditDate.max=localDateISO();
+  cibcEditDate.removeAttribute("aria-invalid");
+  cibcEditError.textContent="";
+  document.getElementById("cibcEditRows").innerHTML=CIBC_MUTUAL_FUNDS.map(f=>`
+    <fieldset class="cibcEditRow">
+      <legend><strong>${f.ticker}</strong>${f.name.replace(/^CIBC |, Class A$/g,"")}</legend>
+      <div class="field">
+        <label>Units<input name="${f.ticker}Units" inputmode="decimal" value="${f.units}" required/></label>
+        <label>Book Value (CAD)<input name="${f.ticker}Book" inputmode="decimal" value="${f.bookValue.toFixed(2)}" required/></label>
+      </div>
+    </fieldset>`).join("");
+  cibcEditModal.classList.add("show");
+  cibcEditForm.scrollTop=0;
+  document.getElementById("closeCibcEdit").focus({preventScroll:true});
+}
+function closeCibcEdit(){
+  cibcEditModal.classList.remove("show");
+  cibcEditOpener?.focus({preventScroll:true});
+}
+function cibcEditProblem(message,input){
+  cibcEditError.textContent=message;
+  if(input){
+    input.setAttribute("aria-invalid","true");
+    input.focus();
+  }
+  cibcEditError.scrollIntoView({block:"nearest"});
+}
+function parseCibcUnits(value){
+  // Require a decimal point if a comma could mean either a decimal or thousands.
+  const text=value.trim();
+  if(!/^(?:\d+(?:\.\d{1,6})?|\d{1,3}(?:,\d{3})+\.\d{1,6}|\.\d{1,6})$/.test(text))return NaN;
+  const units=Number(text.replaceAll(",",""));
+  return Number.isSafeInteger(Math.round(units*1e6))?units:NaN;
+}
+function saveCibcEdit(event){
+  event.preventDefault();
+  cibcEditForm.querySelectorAll("[aria-invalid]").forEach(el=>el.removeAttribute("aria-invalid"));
+  const date=cibcEditDate.value;
+  if(!date||date>localDateISO()||!cibcEditDate.validity.valid)return cibcEditProblem("Choose today or an earlier date.",cibcEditDate);
+  const changes={};
+  for(const f of CIBC_MUTUAL_FUNDS){
+    const unitField=cibcEditForm.elements[f.ticker+"Units"],bookField=cibcEditForm.elements[f.ticker+"Book"];
+    const units=parseCibcUnits(unitField.value);
+    if(!Number.isFinite(units))return cibcEditProblem(f.ticker+" · Use non-negative units with a decimal point and up to 6 decimal places.",unitField);
+    let bookValue;
+    try{bookValue=parseInvestmentSettingsAmount(bookField.value)}
+    catch(e){return cibcEditProblem(f.ticker+" · Book Value · "+e.message,bookField)}
+    if(units===0&&bookValue!==0)return cibcEditProblem(f.ticker+" · Set book value to 0 if you no longer hold units.",bookField);
+    if(units===f.units&&bookValue===f.bookValue)continue;
+    const rows=cibcHoldings[f.ticker]||[];
+    if(rows.length&&date<rows.at(-1).date)return cibcEditProblem(f.ticker+" · Choose "+cibcDateLabel(rows.at(-1).date)+" or later.",cibcEditDate);
+    changes[f.ticker]=[...rows.filter(r=>r.date!==date),{date,units,bookValue}];
+  }
+  if(!Object.keys(changes).length)return closeCibcEdit();
+  const next={...cibcHoldings,...changes},raw=JSON.stringify(next);
+  const wasDirty=cloudDirty();
+  try{
+    if(localStorage.getItem(CIBC_HOLDINGS_KEY)!==cibcHoldingsRaw)return cibcEditProblem("Saved holdings changed or could not be read. Reload before editing.");
+    rememberCloudEditBase(CIBC_HOLDINGS_KEY);
+    // A pull must not discard an edit made before the startup sync check finishes.
+    localStorage.setItem(CLOUD_SYNC_DIRTY_KEY,"1");
+    localStorage.setItem(CIBC_HOLDINGS_KEY,raw);
+  }catch(e){
+    if(!wasDirty)setCloudDirty(false);
+    return cibcEditProblem("Could not save on this device. Check available storage and try again.");
+  }
+  applyCibcHoldings(next,raw);
+  cloudLocalEditSerial++;
+  cloudScheduleSync();
+  closeCibcEdit();
+  chartCache.clear();
+  portfolioChartRequestSeq++;
+  recordAccountObservation();
+  paintAfterQuotes();
+}
+document.getElementById("editCibcHoldings").onclick=openCibcEdit;
+document.getElementById("editCibcDetail").onclick=openCibcEdit;
+document.getElementById("closeCibcEdit").onclick=closeCibcEdit;
+cibcEditModal.onclick=e=>{if(e.target===cibcEditModal)closeCibcEdit()};
+cibcEditForm.onsubmit=saveCibcEdit;
+
 function renderCibcFundDetail(){
   const s=cibcMutualFundSummary();
   cibcFundBalance.textContent=fmt(s.marketValue);
@@ -8625,11 +8793,13 @@ function renderCibcFundDetail(){
     const gainPct=f.bookValue?gain/f.bookValue*100:0;
     return `<div class="cibcHoldingCard">
       <div class="cibcHoldingTop">
-        <div><div class="cibcHoldingCode">${f.ticker}</div><div class="cibcHoldingName">${f.name}</div></div>
+        <div><div class="cibcHoldingCode">${f.ticker}</div><div class="cibcHoldingName">${f.name}</div>
+          ${cibcHoldings[f.ticker]?.length?`<div class="cibcHoldingPriceDate">Holdings as of ${cibcDateLabel(cibcHoldings[f.ticker].at(-1).date)}</div>`:""}
+        </div>
         <div><div class="cibcHoldingMV">${fmt(f.marketValue)}</div><div class="cibcHoldingGain" style="color:${gain>=0?'var(--teal)':'var(--red)'}">${signedMoney(gain)} (${gainPct>=0?'+':''}${gainPct.toFixed(2)}%)</div></div>
       </div>
       <div class="cibcHoldingGrid">
-        <div class="cibcHoldingMetric"><div class="label">Units</div><div class="value">${Number(f.units).toLocaleString(undefined,{minimumFractionDigits:3,maximumFractionDigits:3})}</div></div>
+        <div class="cibcHoldingMetric"><div class="label">Units</div><div class="value">${Number(f.units).toLocaleString(undefined,{minimumFractionDigits:3,maximumFractionDigits:6})}</div></div>
         <div class="cibcHoldingMetric"><div class="label">Book Value</div><div class="value">${fmt(f.bookValue)}</div></div>
         <div class="cibcHoldingMetric"><div class="label">Price / Unit</div><div class="value">${fmt(f.displayPrice)}</div><div class="cibcHoldingPriceDate">NAV ${cibcDateLabel(f.priceDate)}</div></div>
       </div>
